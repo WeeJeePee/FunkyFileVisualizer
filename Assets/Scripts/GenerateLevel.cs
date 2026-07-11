@@ -1,10 +1,13 @@
 using UnityEngine;
 using System.Collections.Generic;
- 
+using Unity.AI.Navigation;
+using Cysharp.Threading.Tasks;
+
+[RequireComponent(typeof(NavMeshSurface))]
 public class GenerateLevel : MonoBehaviour
 {
 	[Header("Area")]
-	public Vector2 areaSize = new Vector2(20f, 20f);
+	public Vector2 areaSize = new(20f, 20f);
 
 	[Header("Generation")]
 	public int targetObstacleCount = 45;
@@ -13,8 +16,8 @@ public class GenerateLevel : MonoBehaviour
 	public int seed = 12345;
 
 	[Header("Cube Size")]
-	public Vector3 minSize = new Vector3(0.75f, 0.75f, 0.75f);
-	public Vector3 maxSize = new Vector3(3f, 4f, 3f);
+	public Vector3 minSize = new(0.75f, 0.75f, 0.75f);
+	public Vector3 maxSize = new(3f, 4f, 3f);
 
 	[Header("Spacing")]
 	public float minimumGap = 2f;
@@ -30,8 +33,8 @@ public class GenerateLevel : MonoBehaviour
 	[Header("Safe Zones")]
 	public float safeZoneRadius = 3.5f;
 
-	[Header("Colours")]
-	public Gradient colourGradient;
+	[Header("Colors")]
+	public Gradient colorGradient;
 	public bool randomBrightness = true;
 
 	[Header("Parent")]
@@ -41,28 +44,25 @@ public class GenerateLevel : MonoBehaviour
 
 	Vector2 noiseOffset;
 
-	void Start()
-	{
-		Generate();
-	}
+	async void Start() => await Generate();
 
 	#if UNITY_EDITOR
 	
-	void Update()
+	async void Update()
 	{
 		if (Application.isPlaying)
 		{
 			if (Input.GetKeyDown(KeyCode.G))
 			{
 				ClearExisting();
-				Generate();
+				await Generate();
 			}				
 		}
 	}
 	#endif
 
 	[ContextMenu("Generate")]
-	public void Generate()
+	public async UniTask Generate()
 	{
 		ClearExisting();
 
@@ -75,12 +75,12 @@ public class GenerateLevel : MonoBehaviour
 			Random.Range(-1000f, 1000f),
 			Random.Range(-1000f, 1000f));
 
-		Vector3 startZone = new Vector3(
+		Vector3 startZone = new(
 			-areaSize.x / 2 + safeZoneRadius,
 			0,
 			-areaSize.y / 2 + safeZoneRadius);
 
-		Vector3 endZone = new Vector3(
+		Vector3 endZone = new(
 			areaSize.x / 2 - safeZoneRadius,
 			0,
 			areaSize.y / 2 - safeZoneRadius);
@@ -89,12 +89,12 @@ public class GenerateLevel : MonoBehaviour
 
 		for (int attempt = 0; attempt < maxPlacementAttempts && created < targetObstacleCount; attempt++)
 		{
-			Vector3 size = new Vector3(
+			Vector3 size = new(
 				Random.Range(minSize.x, maxSize.x),
 				Random.Range(minSize.y, maxSize.y),
 				Random.Range(minSize.z, maxSize.z));
 
-			Vector3 pos = new Vector3(
+			Vector3 pos = new(
 				Random.Range(-areaSize.x / 2, areaSize.x / 2),
 				size.y / 2,
 				Random.Range(-areaSize.y / 2, areaSize.y / 2));
@@ -114,9 +114,9 @@ public class GenerateLevel : MonoBehaviour
 			if (noise < densityThreshold)
 				continue;
 
-			Bounds bounds = new Bounds(pos, size);
+			Bounds bounds = new(pos, size);
 
-			Bounds expanded = new Bounds(
+			Bounds expanded = new(
 				bounds.center,
 				bounds.size + Vector3.one * minimumGap);
 
@@ -145,7 +145,7 @@ public class GenerateLevel : MonoBehaviour
 
 			Material mat = new(Shader.Find("Universal Render Pipeline/Lit"));
 
-			Color c = colourGradient.Evaluate(Random.value);
+			Color c = colorGradient.Evaluate(Random.value);
 
 			if (randomBrightness)
 				c *= Random.Range(0.8f, 1.2f);
@@ -157,7 +157,20 @@ public class GenerateLevel : MonoBehaviour
 			created++;
 		}
 
+		await UniTask.WaitForEndOfFrame();
+
 		Debug.Log($"Generated {created} obstacles with seed {seed}");
+
+		// Build the NavMesh
+		Debug.Log("Building NavMesh...");
+		NavMeshSurface navMesh = GetComponent<NavMeshSurface>();
+		navMesh.collectObjects = CollectObjects.Volume;
+		// set the size of the volume to match the area size
+		navMesh.size = new Vector3(areaSize.x, 1, areaSize.y);
+
+		navMesh.BuildNavMesh();
+
+		Debug.Log("NavMesh built successfully.");
 	}
 
 	void ClearExisting()
@@ -183,12 +196,12 @@ public class GenerateLevel : MonoBehaviour
 		Gizmos.DrawWireCube(Vector3.zero,
 			new Vector3(areaSize.x, 0.05f, areaSize.y));
 
-		Vector3 startZone = new Vector3(
+		Vector3 startZone = new(
 			-areaSize.x / 2 + safeZoneRadius,
 			0,
 			-areaSize.y / 2 + safeZoneRadius);
 
-		Vector3 endZone = new Vector3(
+		Vector3 endZone = new(
 			areaSize.x / 2 - safeZoneRadius,
 			0,
 			areaSize.y / 2 - safeZoneRadius);
